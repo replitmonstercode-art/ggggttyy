@@ -4,7 +4,7 @@ import bcrypt from "bcrypt";
 import speakeasy from "speakeasy";
 import crypto from "crypto";
 import { pool } from "./db";
-import merchantRoutes from "./routes/merchant"; // <-- ДОБАВЛЕНО
+import merchantRoutes from "./routes/merchant";
 
 const app = express();
 app.disable("x-powered-by");
@@ -218,17 +218,34 @@ app.get("/api/cards", requireAuth, async (req: any, res) => {
 
 app.post("/api/cards", requireAuth, async (req: any, res) => {
   if (req.user.role !== 'trader') return res.status(403).json({ error: "Only traders" });
-  const { cardNumber, holderName, bankName, minAmount, maxAmount } = req.body;
-  if (!cardNumber || !holderName || !bankName) return res.status(400).json({ error: "Card details required" });
+  
+  const { 
+    cardNumber, holderName, bankName, method, currency,
+    minAmount, maxAmount, dailyLimit, paymentsPerMinute,
+    intervalMin, intervalMax, scheduleEnabled, scheduleStart, scheduleEnd 
+  } = req.body;
+
+  if (!cardNumber || !holderName || !bankName) {
+    return res.status(400).json({ error: "Card number, holder name and bank are required" });
+  }
 
   const traderRes = await pool.query(`SELECT id FROM traders WHERE user_id = $1`, [req.user.id]);
   const traderId = traderRes.rows[0].id;
 
   await pool.query(
-    `INSERT INTO cards (trader_id, card_number, holder_name, bank_name, min_amount, max_amount)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [traderId, cardNumber, holderName, bankName, minAmount || 0, maxAmount || 999999]
+    `INSERT INTO cards (
+      trader_id, card_number, holder_name, bank_name, method, currency,
+      min_amount, max_amount, daily_limit, payments_per_minute,
+      interval_min, interval_max, schedule_enabled, schedule_start, schedule_end
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+    [
+      traderId, cardNumber, holderName, bankName, 
+      method || 'cards_rf', currency || 'RUB',
+      minAmount || 0, maxAmount || 999999, dailyLimit || 500000, paymentsPerMinute || 5,
+      intervalMin || 1, intervalMax || 10, scheduleEnabled || false, scheduleStart || '00:00', scheduleEnd || '23:59'
+    ]
   );
+  
   res.status(201).json({ success: true });
 });
 
@@ -267,7 +284,7 @@ app.get("/api/disputes", requireAuth, async (req: any, res) => {
 // ============================================
 // ПОДКЛЮЧЕНИЕ МЕРЧАНТА
 // ============================================
-app.use("/api/merchant", merchantRoutes); // <-- ДОБАВЛЕНО
+app.use("/api/merchant", merchantRoutes);
 
 // ============================================
 // HEALTH CHECK
