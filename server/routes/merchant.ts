@@ -6,7 +6,30 @@ import crypto from "crypto";
 
 const router = Router();
 
-router.post("/orders", async (req, res) => {
+// Простой middleware для проверки API-ключа мерчанта
+const requireMerchantApiKey = async (req: any, res: any, next: any) => {
+  const apiKey = req.headers["x-api-key"];
+  
+  if (!apiKey) {
+    return res.status(401).json({ error: "API Key required" });
+  }
+
+  try {
+    // Ищем мерчанта по ключу
+    // (В будущем создадим таблицу merchants, а пока проверяем по env)
+    const validKey = process.env.MERCHANT_API_KEY || "test_api_key_123";
+    
+    if (apiKey !== validKey) {
+      return res.status(403).json({ error: "Invalid API Key" });
+    }
+    
+    next();
+  } catch (error) {
+    res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+router.post("/orders", requireMerchantApiKey, async (req, res) => {
   try {
     const { amount, external_id } = req.body;
 
@@ -24,7 +47,8 @@ router.post("/orders", async (req, res) => {
     const cents = Math.floor(Math.random() * 99) + 1; 
     const amountWithCents = amount + (cents / 100);
 
-    // 3. Сумма для заморозки (пока берем 100% от суммы)
+    // 3. Высчитываем, сколько нужно заморозить (пока берем 100% от суммы)
+    // В будущем здесь будет: amountWithCents + комиссия площадки
     const amountToReserve = amountWithCents; 
 
     // 4. Замораживаем деньги
@@ -43,6 +67,7 @@ router.post("/orders", async (req, res) => {
 
     // 6. Отдаем ответ мерчанту
     res.json({
+      success: true,
       orderId: orderId,
       cardNumber: card.card_number,
       bankName: card.bank_name,
