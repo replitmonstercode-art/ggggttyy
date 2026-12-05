@@ -26,36 +26,40 @@ import AdminLogin from "@/pages/admin/AdminLogin";
 import AdminDashboard from "@/pages/admin/AdminDashboard";
 import OwnerPanel from "@/pages/OwnerPanel";
 
-// Универсальная проверка авторизации (по sessionToken)
+// Универсальная проверка авторизации
 function PrivateRoute({ component: Component }: { component: React.ComponentType }) {
   const sessionToken = localStorage.getItem("sessionToken");
   const role = localStorage.getItem("userRole");
   const expiresAt = Number(localStorage.getItem("sessionExpiresAt"));
+  
   if (expiresAt && expiresAt <= Date.now()) {
     localStorage.clear();
     return <Login />;
   }
-  if (!sessionToken || (role !== "L1" && role !== "trader")) return <Login />;
+  
+  if (!sessionToken || role !== "trader") return <Login />;
   return <Component />;
 }
 
-// Для мерчантов (отдельный вход)
+// Для мерчантов
 function MerchantRoute({ component: Component }: { component: React.ComponentType }) {
-  const token = localStorage.getItem("merchantToken");
+  const sessionToken = localStorage.getItem("sessionToken");
   const role = localStorage.getItem("userRole");
   const expiresAt = Number(localStorage.getItem("sessionExpiresAt"));
+  
   if (expiresAt && expiresAt <= Date.now()) return <Login />;
-  if (!token || (role !== "M" && role !== "merchant")) return <MerchantLogin />;
+  if (!sessionToken || role !== "merchant") return <MerchantLogin />;
   return <Component />;
 }
 
-// Для админов: общая форма входа, роль подтверждена сервером.
+// Для админов
 function AdminRoute({ component: Component }: { component: React.ComponentType }) {
-  const token = localStorage.getItem("sessionToken");
+  const sessionToken = localStorage.getItem("sessionToken");
   const role = localStorage.getItem("userRole");
   const expiresAt = Number(localStorage.getItem("sessionExpiresAt"));
+  
   if (expiresAt && expiresAt <= Date.now()) return <Login />;
-  if (!token || (role !== "L2" && role !== "L3" && role !== "admin")) return <AdminLogin />;
+  if (!sessionToken || role !== "admin") return <AdminLogin />;
   return <Component />;
 }
 
@@ -77,7 +81,6 @@ export default function App() {
   const isMerchantRoute = location.startsWith("/merchant");
   const isOwnerRoute = location === "/owner";
 
-  // Если не админ, не мерчант, не владелец, и нет sessionToken — отправляем на логин
   if (!isAdminRoute && !isMerchantRoute && !isOwnerRoute && !hasTraderSession && location !== "/") {
     return <Login />;
   }
@@ -88,7 +91,7 @@ export default function App() {
         <Switch>
           <Route path="/" component={Login} />
 
-          {/* Трейдерские маршруты (требуют sessionToken) */}
+          {/* Трейдерские маршруты */}
           <Route path="/dashboard"      component={() => <PrivateRoute component={Dashboard} />} />
           <Route path="/orders"         component={() => <PrivateRoute component={Orders} />} />
           <Route path="/cards"          component={() => <PrivateRoute component={MyCards} />} />
@@ -116,7 +119,7 @@ export default function App() {
           <Route path="/admin"           component={AdminLogin} />
           <Route path="/admin/dashboard" component={() => <AdminRoute component={AdminDashboard} />} />
 
-          {/* Владелец (отдельный вход) */}
+          {/* Владелец */}
           <Route path="/owner" component={OwnerPanel} />
         </Switch>
       </div>
