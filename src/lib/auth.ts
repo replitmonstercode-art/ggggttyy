@@ -1,10 +1,6 @@
 const dashboardByRole: Record<string, string> = {
-  L1: "/dashboard",
   trader: "/dashboard",
-  L2: "/admin/dashboard",
-  L3: "/admin/dashboard",
   admin: "/admin/dashboard",
-  M: "/merchant/dashboard",
   merchant: "/merchant/dashboard",
   owner: "/owner",
 };
@@ -17,20 +13,13 @@ export const auth = {
       throw new Error("Сервер вернул некорректные данные входа");
     }
 
-    // При смене аккаунта не оставляем токены от предыдущей роли.
-    localStorage.removeItem("adminToken");
-    localStorage.removeItem("adminName");
-    localStorage.removeItem("merchantToken");
-    localStorage.removeItem("ownerToken");
-    localStorage.removeItem("traderToken");
-    localStorage.removeItem("traderId");
-    localStorage.removeItem("traderName");
+    // Очищаем старые данные перед новой сессией
+    localStorage.clear(); 
+
     localStorage.setItem("sessionToken", sessionToken);
     localStorage.setItem("userRole", role);
-    localStorage.setItem("sessionExpiresAt", String(sessionExpiresAt || Date.now() + 24 * 60 * 60 * 1000));
-    if (destination === "/admin/dashboard") localStorage.setItem("adminToken", sessionToken);
-    if (destination === "/merchant/dashboard") localStorage.setItem("merchantToken", sessionToken);
-    if (destination === "/owner") localStorage.setItem("ownerToken", sessionToken);
+    localStorage.setItem("sessionExpiresAt", String(sessionExpiresAt || Date.now() + 6 * 60 * 60 * 1000));
+    
     window.dispatchEvent(new Event("atlantic-auth-changed"));
     return destination;
   },
@@ -40,7 +29,7 @@ export const auth = {
     return localStorage.getItem("sessionToken");
   },
 
-  // Получение роли пользователя (L1, L2, L3, M)
+  // Получение роли пользователя
   getUserRole(): string | null {
     return localStorage.getItem("userRole");
   },
@@ -52,13 +41,11 @@ export const auth = {
 
   // Проверка конкретной роли
   isTrader(): boolean {
-    const role = localStorage.getItem("userRole");
-    return role === "L1" || role === "trader";
+    return localStorage.getItem("userRole") === "trader";
   },
 
   isAdmin(): boolean {
-    const role = localStorage.getItem("userRole");
-    return role === "L2" || role === "L3" || role === "admin";
+    return localStorage.getItem("userRole") === "admin";
   },
 
   isOwner(): boolean {
@@ -66,23 +53,12 @@ export const auth = {
   },
 
   isMerchant(): boolean {
-    const role = localStorage.getItem("userRole");
-    return role === "M" || role === "merchant";
+    return localStorage.getItem("userRole") === "merchant";
   },
 
   // Выход (удаление сессии)
   logout() {
-    localStorage.removeItem("sessionToken");
-    localStorage.removeItem("userRole");
-    localStorage.removeItem("sessionExpiresAt");
-    // Также удаляем старые токены для очистки
-    localStorage.removeItem("traderId");
-    localStorage.removeItem("traderName");
-    localStorage.removeItem("traderToken");
-    localStorage.removeItem("adminName");
-    localStorage.removeItem("adminToken");
-    localStorage.removeItem("merchantToken");
-    localStorage.removeItem("ownerToken");
+    localStorage.clear();
     window.dispatchEvent(new Event("atlantic-auth-changed"));
   },
 };
