@@ -1,12 +1,17 @@
-const levels = { info: "ℹ️", warn: "⚠️", error: "❌" } as const;
+const levels = {
+  info: "INFO",
+  warn: "WARN",
+  error: "ERROR"
+} as const;
 
 function log(level: keyof typeof levels, message: string, meta?: unknown) {
   const timestamp = new Date().toISOString();
   const prefix = levels[level];
+  
   if (meta !== undefined) {
-    console.log(`${prefix} [${timestamp}] [${level.toUpperCase()}] ${message}`, meta);
+    console.log(`[${timestamp}] [${prefix}] ${message}`, meta);
   } else {
-    console.log(`${prefix} [${timestamp}] [${level.toUpperCase()}] ${message}`);
+    console.log(`[${timestamp}] [${prefix}] ${message}`);
   }
 }
 
