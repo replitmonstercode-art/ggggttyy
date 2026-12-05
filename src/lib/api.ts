@@ -23,15 +23,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export const api = {
   // Auth
   login: (login: string, password: string, token: string) =>
-    request<{ sessionToken: string; role: string }>("/api/auth/login", {
+    request<{ sessionToken: string; role: string; requiresTwoFactor?: boolean; userId?: number; preAuthToken?: string }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ login, password, token }),
     }),
 
-  verify2FA: (userId: number, code: string) =>
-    request<{ sessionToken: string }>("/api/auth/verify-2fa", {
+  // ИСПРАВЛЕНО: Теперь передаем preAuthToken
+  verify2FA: (userId: number, code: string, preAuthToken: string) =>
+    request<{ sessionToken: string; role: string }>("/api/auth/verify-2fa", {
       method: "POST",
-      body: JSON.stringify({ userId, code }),
+      body: JSON.stringify({ userId, code, preAuthToken }),
     }),
 
   logout: () =>
@@ -39,13 +40,7 @@ export const api = {
 
   // Balance
   getBalance: () =>
-    request<{ total: number; working: number; security: number }>("/api/balance"),
-
-  withdraw: (amount: number, address: string) =>
-    request("/api/withdraw", {
-      method: "POST",
-      body: JSON.stringify({ amount, address }),
-    }),
+    request<{ total: number; working: number; security: number; reserved: number }>("/api/balance"),
 
   // Traffic
   getTrafficStatus: () =>
@@ -57,7 +52,7 @@ export const api = {
       body: JSON.stringify({ enabled }),
     }),
 
-  // Cards / Rekvizity
+  // Cards
   getCards: () =>
     request<any[]>("/api/cards"),
 
@@ -67,48 +62,11 @@ export const api = {
       body: JSON.stringify(card),
     }),
 
-  updateCard: (id: number, updates: Record<string, unknown>) =>
-    request(`/api/cards/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(updates),
-    }),
-
-  deleteCard: (id: number) =>
-    request(`/api/cards/${id}`, { method: "DELETE" }),
-
   // Orders
   getRecentOrders: () =>
     request<any[]>("/api/orders/recent"),
 
-  getActiveOrders: () =>
-    request<any[]>("/api/orders/active"),
-
-  confirmOrder: (orderId: string) =>
-    request(`/api/orders/${orderId}/confirm`, { method: "POST" }),
-
-  rejectOrder: (orderId: string) =>
-    request(`/api/orders/${orderId}/reject`, { method: "POST" }),
-
   // Disputes
   getDisputes: () =>
     request<any[]>("/api/disputes"),
-
-  resolveDispute: (disputeId: number, inFavorOf: "trader" | "client") =>
-    request("/api/disputes/resolve", {
-      method: "POST",
-      body: JSON.stringify({ disputeId, inFavorOf }),
-    }),
-
-  // Devices
-  getDevices: () =>
-    request<any[]>("/api/devices"),
-
-  addDevice: (name: string, brand: string, model: string) =>
-    request("/api/devices", {
-      method: "POST",
-      body: JSON.stringify({ name, brand, model }),
-    }),
-
-  deleteDevice: (id: string) =>
-    request(`/api/devices/${id}`, { method: "DELETE" }),
 };
