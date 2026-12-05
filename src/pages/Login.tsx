@@ -95,14 +95,14 @@ export default function Login() {
               <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
               <input
                 type="text"
-                name="atlantic-login"
-                aria-label="Логин или email"
+                name="login"
+                aria-label="Логин"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
                 value={login}
                 onChange={(e) => setLogin(e.target.value)}
-                placeholder="Логин или email"
+                placeholder="Логин"
                 className={`w-full pl-10 pr-4 py-3 border rounded-lg focus:outline-none focus:border-brand transition-colors ${inputClass}`}
                 required
                 autoFocus
@@ -113,7 +113,7 @@ export default function Login() {
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
               <input
                 type={showPassword ? "text" : "password"}
-                name="atlantic-password"
+                name="password"
                 aria-label="Пароль"
                 autoComplete="new-password"
                 value={password}
@@ -136,7 +136,7 @@ export default function Login() {
               <Key className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
               <input
                 type="text"
-                name="atlantic-access-token"
+                name="token"
                 aria-label="Токен доступа"
                 autoComplete="off"
                 spellCheck={false}
