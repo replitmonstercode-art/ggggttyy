@@ -4,6 +4,7 @@ import bcrypt from "bcrypt";
 import speakeasy from "speakeasy";
 import crypto from "crypto";
 import { pool } from "./db";
+import merchantRoutes from "./routes/merchant"; // <-- ДОБАВЛЕНО
 
 const app = express();
 app.disable("x-powered-by");
@@ -262,6 +263,11 @@ app.get("/api/disputes", requireAuth, async (req: any, res) => {
   );
   res.json(disputes.rows);
 });
+
+// ============================================
+// ПОДКЛЮЧЕНИЕ МЕРЧАНТА
+// ============================================
+app.use("/api/merchant", merchantRoutes); // <-- ДОБАВЛЕНО
 
 // ============================================
 // HEALTH CHECK
