@@ -11,7 +11,7 @@ function generateSessionToken(): string {
 }
 
 // ============================================
-// НОВЫЙ УНИВЕРСАЛЬНЫЙ ЛОГИН (с login, а не email)
+// УНИВЕРСАЛЬНЫЙ ЛОГИН
 // ============================================
 router.post("/login", async (req, res) => {
   const { login, password, token } = req.body;
@@ -21,7 +21,7 @@ router.post("/login", async (req, res) => {
   }
 
   const userResult = await pool.query(
-    "SELECT id, login, password_hash, role, two_factor_secret, is_active FROM users WHERE login = $1",
+    "SELECT id, login, password_hash, role, token, two_factor_secret, is_active FROM users WHERE login = $1",
     [login]
   );
 
@@ -40,20 +40,8 @@ router.post("/login", async (req, res) => {
     return res.status(401).json({ error: "Invalid login, password or token" });
   }
 
-  let tokenValid = false;
-  const role = user.role;
-
-  if (role === 'L1' || role === 'L2' || role === 'L3') {
-    tokenValid = user.token === token;
-  } else if (role === 'M') {
-    const merchantResult = await pool.query(
-      "SELECT id FROM merchants WHERE api_key = $1",
-      [token]
-    );
-    tokenValid = merchantResult.rows.length > 0;
-  }
-
-  if (!tokenValid) {
+  // Проверка токена (теперь он хранится в таблице users)
+  if (user.token !== token) {
     return res.status(401).json({ error: "Invalid login, password or token" });
   }
 
@@ -102,6 +90,10 @@ router.post("/verify-2fa", async (req, res) => {
   }
 
   const user = userResult.rows[0];
+
+  if (!user.is_active) {
+    return res.status(403).json({ error: "Account is blocked" });
+  }
 
   if (!user.two_factor_secret) {
     return res.status(400).json({ error: "2FA not enabled" });
@@ -177,40 +169,6 @@ router.get("/me", async (req, res) => {
     role: user.role,
     is_active: user.is_active
   });
-});
-
-// ============================================
-// СТАРЫЕ ЭНДПОИНТЫ (для обратной совместимости)
-// ============================================
-router.post("/trader-login", async (req, res) => {
-  const { token } = req.body;
-  if (!token) return res.status(400).json({ error: "Token required" });
-
-  const result = await pool.query(
-    "SELECT id, name, is_active FROM traders WHERE token = $1",
-    [token]
-  );
-
-  if (result.rows.length === 0) return res.status(401).json({ error: "Invalid token" });
-
-  const trader = result.rows[0];
-  if (!trader.is_active) return res.status(403).json({ error: "Account is blocked" });
-
-  return res.json({ traderId: trader.id, traderName: trader.name });
-});
-
-router.post("/admin-login", async (req, res) => {
-  const { token } = req.body;
-  if (!token) return res.status(400).json({ error: "Token required" });
-
-  const result = await pool.query(
-    "SELECT id, name FROM admins WHERE token = $1",
-    [token]
-  );
-
-  if (result.rows.length === 0) return res.status(401).json({ error: "Invalid admin token" });
-
-  return res.json({ adminName: result.rows[0].name });
 });
 
 export default router;
