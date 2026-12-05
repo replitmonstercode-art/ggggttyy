@@ -3,11 +3,16 @@
 -- 1. Таблица users
 CREATE TABLE IF NOT EXISTS users (
   id                  SERIAL PRIMARY KEY,
-  email               VARCHAR(255) UNIQUE NOT NULL,
+  login               VARCHAR(100) UNIQUE NOT NULL,
   password_hash       VARCHAR(255) NOT NULL,
-  role                VARCHAR(50) NOT NULL CHECK (role IN ('admin', 'merchant', 'trader')),
+  token               VARCHAR(255) UNIQUE NOT NULL,
+  role                VARCHAR(50) NOT NULL CHECK (role IN ('owner', 'admin', 'trader', 'merchant')),
   two_factor_secret   VARCHAR(255),
+  telegram_id         BIGINT,
   is_active           BOOLEAN DEFAULT true,
+  last_login_at       TIMESTAMP,
+  last_ip             VARCHAR(45),
+  failed_attempts     INTEGER DEFAULT 0,
   created_at          TIMESTAMP DEFAULT NOW(),
   updated_at          TIMESTAMP DEFAULT NOW()
 );
@@ -23,19 +28,17 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   created_at  TIMESTAMP DEFAULT NOW()
 );
 
--- 3. Связь старых трейдеров с пользователями
-ALTER TABLE traders ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id);
+-- 3. Таблица истории входов
+CREATE TABLE IF NOT EXISTS login_history (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  ip          VARCHAR(45),
+  user_agent  TEXT,
+  success     BOOLEAN DEFAULT true,
+  created_at  TIMESTAMP DEFAULT NOW()
+);
 
--- 4. Создаём админа (пароль: admin123)
-INSERT INTO users (email, password_hash, role, is_active)
-VALUES ('admin@players2pay.com', '$2b$10$5v5ZJ5a5ZJ5a5ZJ5a5ZJ5u5v5ZJ5a5ZJ5a5ZJ5a5ZJ5a5ZJ5a5ZJ5', 'admin', true)
-ON CONFLICT (email) DO NOTHING;
-
--- 5. Создаём тестового трейдера как пользователя
-INSERT INTO users (email, password_hash, role, is_active)
-VALUES ('trader@players2pay.com', '$2b$10$5v5ZJ5a5ZJ5a5ZJ5a5ZJ5u5v5ZJ5a5ZJ5a5ZJ5a5ZJ5a5ZJ5a5ZJ5', 'trader', true)
-ON CONFLICT (email) DO NOTHING;
-
--- 6. Привязываем существующего трейдера (если есть)
-UPDATE traders SET user_id = (SELECT id FROM users WHERE email = 'trader@players2pay.com')
-WHERE id = 1 AND user_id IS NULL;
+-- 4. Добавление полей в таблицу traders
+ALTER TABLE traders ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) UNIQUE;
+ALTER TABLE traders ADD COLUMN IF NOT EXISTS traffic_enabled BOOLEAN DEFAULT true;
+ALTER TABLE traders ADD COLUMN IF NOT EXISTS security_deposit NUMERIC(12,2) DEFAULT 0;
