@@ -5,7 +5,9 @@ import speakeasy from "speakeasy";
 import crypto from "crypto";
 import { pool } from "./db";
 import merchantRoutes from "./routes/merchant";
-import apkRoutes from "./routes/apk"; // <-- ДОБАВЛЕНО
+import apkRoutes from "./routes/apk";
+import disputeRoutes from "./routes/disputes";
+import { startJobs } from "./jobs";
 
 const app = express();
 app.disable("x-powered-by");
@@ -251,7 +253,75 @@ app.post("/api/cards", requireAuth, async (req: any, res) => {
 });
 
 // ============================================
-// ОРДЕРА (Пока базовое чтение)
+// ВЫВОД СРЕДСТВ И ТРАНЗАКЦИИ
+// ============================================
+app.post("/api/withdraw", requireAuth, async (req: any, res) => {
+  if (req.user.role !== 'trader') return res.status(403).json({ error: "Only traders" });
+  
+  const { amount, address, method } = req.body;
+  const amountRub = Number(amount) * 88.5;
+
+  if (!amount || amount < 500) return res.status(400).json({ error: "Минимум 500 USDT" });
+  if (!address) return res.status(400).json({ error: "Введите адрес" });
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    
+    const traderRes = await client.query(
+      "SELECT id, balance FROM traders WHERE user_id = $1 FOR UPDATE",
+      [req.user.id]
+    );
+    
+    if (traderRes.rows.length === 0) throw new Error("Trader not found");
+    const trader = traderRes.rows[0];
+    
+    if (Number(trader.balance) < amountRub) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Недостаточно средств" });
+    }
+
+    await client.query(
+      "UPDATE traders SET balance = balance - $1 WHERE id = $2",
+      [amountRub, trader.id]
+    );
+
+    await client.query(
+      `INSERT INTO transactions (trader_id, type, amount, currency, status, destination)
+       VALUES ($1, 'withdraw', $2, 'USDT', 'pending', $3)`,
+      [trader.id, amount, address]
+    );
+
+    await client.query("COMMIT");
+    res.json({ success: true, message: "Заявка на вывод создана" });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: "Ошибка сервера" });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/transactions", requireAuth, async (req: any, res) => {
+  if (req.user.role !== 'trader') return res.status(403).json({ error: "Only traders" });
+  
+  try {
+    const result = await pool.query(
+      `SELECT t.id, t.type, t.amount, t.currency, t.status, t.destination, t.created_at 
+       FROM transactions t
+       JOIN traders tr ON t.trader_id = tr.id
+       WHERE tr.user_id = $1
+       ORDER BY t.created_at DESC`,
+      [req.user.id]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: "Ошибка сервера" });
+  }
+});
+
+// ============================================
+// ОРДЕРА
 // ============================================
 app.get("/api/orders/recent", requireAuth, async (req: any, res) => {
   if (req.user.role !== 'trader') return res.status(403).json({ error: "Only traders" });
@@ -267,31 +337,19 @@ app.get("/api/orders/recent", requireAuth, async (req: any, res) => {
 });
 
 // ============================================
-// СПОРЫ
-// ============================================
-app.get("/api/disputes", requireAuth, async (req: any, res) => {
-  if (req.user.role !== 'trader') return res.status(403).json({ error: "Only traders" });
-  const disputes = await pool.query(
-    `SELECT d.id, d.order_id, d.amount, d.status, d.created_at
-     FROM disputes d
-     JOIN traders t ON d.trader_id = t.id
-     WHERE t.user_id = $1
-     ORDER BY d.created_at DESC`,
-    [req.user.id]
-  );
-  res.json(disputes.rows);
-});
-
-// ============================================
 // ПОДКЛЮЧЕНИЕ РОУТОВ
 // ============================================
 app.use("/api/merchant", merchantRoutes);
-app.use("/api/apk", apkRoutes); // <-- ДОБАВЛЕНО
+app.use("/api/apk", apkRoutes);
+app.use("/api/disputes", disputeRoutes);
 
 // ============================================
 // HEALTH CHECK
 // ============================================
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
+
+// ЗАПУСК ФОНОВЫХ ЗАДАЧ
+startJobs();
 
 const PORT = 3001;
 app.listen(PORT, "0.0.0.0", () => {
