@@ -1,16 +1,16 @@
 import { pool } from "../db";
 
 export async function expireOrdersJob() {
-  const client = await pool.connect();
   try {
     // Находим просроченные заявки
-    const expiredRes = await client.query(
+    const expiredRes = await pool.query(
       `SELECT id, order_id, trader_id, reserved_amount 
        FROM orders 
        WHERE status = 'pending' AND expires_at < NOW()`
     );
 
     for (const order of expiredRes.rows) {
+      const client = await pool.connect();
       try {
         await client.query("BEGIN");
         
@@ -35,12 +35,12 @@ export async function expireOrdersJob() {
       } catch (err) {
         await client.query("ROLLBACK");
         console.error(`Ошибка отмены заявки ${order.order_id}:`, err);
+      } finally {
+        client.release();
       }
     }
   } catch (error) {
     console.error("Expire orders job error:", error);
-  } finally {
-    client.release();
   }
 }
 
