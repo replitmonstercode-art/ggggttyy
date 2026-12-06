@@ -257,6 +257,54 @@ app.post("/api/cards", requireAuth, async (req: any, res) => {
   res.status(201).json({ success: true });
 });
 
+// УДАЛЕНИЕ КАРТЫ (добавлено)
+app.delete("/api/cards/:id", requireAuth, async (req: any, res) => {
+  if (req.user.role !== 'trader') return res.status(403).json({ error: "Only traders" });
+  const cardId = parseInt(req.params.id);
+  
+  if (isNaN(cardId)) return res.status(400).json({ error: "Invalid card id" });
+
+  // Проверяем, что карта принадлежит этому трейдеру
+  const cardCheck = await pool.query(`
+    SELECT c.id FROM cards c
+    JOIN traders t ON c.trader_id = t.id
+    WHERE c.id = $1 AND t.user_id = $2
+  `, [cardId, req.user.id]);
+
+  if (cardCheck.rows.length === 0) {
+    return res.status(404).json({ error: "Card not found" });
+  }
+
+  // Проверяем, нет ли активных заявок на эту карту
+  const activeOrders = await pool.query(
+    `SELECT id FROM orders WHERE card_id = $1 AND status = 'pending'`,
+    [cardId]
+  );
+  if (activeOrders.rows.length > 0) {
+    return res.status(400).json({ error: "Cannot delete card with pending orders" });
+  }
+
+  await pool.query("UPDATE cards SET is_active = false WHERE id = $1", [cardId]);
+  res.json({ success: true });
+});
+
+// ============================================
+// УСТРОЙСТВА (ТЕРМИНАЛЫ)
+// ============================================
+app.get("/api/devices", requireAuth, async (req: any, res) => {
+  if (req.user.role !== 'trader') return res.status(403).json({ error: "Only traders" });
+  
+  const traderRes = await pool.query(`SELECT id FROM traders WHERE user_id = $1`, [req.user.id]);
+  if (traderRes.rows.length === 0) return res.status(404).json({ error: "Trader profile not found" });
+  
+  const devices = await pool.query(`
+    SELECT device_id, app_version, battery, network, last_seen_at, is_active
+    FROM devices WHERE trader_id = $1 ORDER BY last_seen_at DESC
+  `, [traderRes.rows[0].id]);
+  
+  res.json(devices.rows);
+});
+
 // ============================================
 // ВЫВОД СРЕДСТВ И ТРАНЗАКЦИИ
 // ============================================
