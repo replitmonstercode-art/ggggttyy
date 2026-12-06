@@ -2,22 +2,24 @@ import { pool } from "../db";
 
 export async function checkDisputesJob() {
   try {
-    const tradersWithManyDisputes = await pool.query(
+    // Находим устройства, на которых 3 и более открытых спора
+    const devicesWithManyDisputes = await pool.query(
       `SELECT d.trader_id, COUNT(*) as dispute_count
        FROM disputes d
-       JOIN traders t ON d.trader_id = t.id
-       WHERE d.status = 'open' AND t.traffic_enabled = true
-       GROUP BY d.trader_id
+       JOIN devices dev ON d.device_id = dev.device_id
+       WHERE d.status = 'open'
+       GROUP BY d.trader_id, d.device_id
        HAVING COUNT(*) >= 3`
     );
 
-    for (const row of tradersWithManyDisputes.rows) {
+    for (const row of devicesWithManyDisputes.rows) {
+      // Выключаем трафик трейдеру
       await pool.query(
         `UPDATE traders SET traffic_enabled = false WHERE id = $1`,
         [row.trader_id]
       );
       
-      console.log(`У трейдера ${row.trader_id} ${row.dispute_count} спора. Трафик выключен.`);
+      console.log(`У трейдера ${row.trader_id} ${row.dispute_count} спора на устройстве. Трафик выключен.`);
     }
   } catch (error) {
     console.error("Check disputes job error:", error);
