@@ -7,6 +7,8 @@ import { pool } from "./db";
 import merchantRoutes from "./routes/merchant";
 import apkRoutes from "./routes/apk";
 import disputeRoutes from "./routes/disputes";
+import adminRoutes from "./routes/admin";
+import ownerRoutes from "./routes/owner";
 import { startJobs } from "./jobs";
 
 const app = express();
@@ -233,6 +235,9 @@ app.post("/api/cards", requireAuth, async (req: any, res) => {
   }
 
   const traderRes = await pool.query(`SELECT id FROM traders WHERE user_id = $1`, [req.user.id]);
+  if (traderRes.rows.length === 0) {
+    return res.status(404).json({ error: "Trader profile not found" });
+  }
   const traderId = traderRes.rows[0].id;
 
   await pool.query(
@@ -258,7 +263,7 @@ app.post("/api/cards", requireAuth, async (req: any, res) => {
 app.post("/api/withdraw", requireAuth, async (req: any, res) => {
   if (req.user.role !== 'trader') return res.status(403).json({ error: "Only traders" });
   
-  const { amount, address, method } = req.body;
+  const { amount, address } = req.body;
   const amountRub = Number(amount) * 88.5;
 
   if (!amount || amount < 500) return res.status(400).json({ error: "Минимум 500 USDT" });
@@ -342,16 +347,16 @@ app.get("/api/orders/recent", requireAuth, async (req: any, res) => {
 app.use("/api/merchant", merchantRoutes);
 app.use("/api/apk", apkRoutes);
 app.use("/api/disputes", disputeRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/owner", ownerRoutes);
 
 // ============================================
 // HEALTH CHECK
 // ============================================
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-// ЗАПУСК ФОНОВЫХ ЗАДАЧ
-startJobs();
-
 const PORT = 3001;
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`API server running on port ${PORT}`);
+  startJobs();
 });
