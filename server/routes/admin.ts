@@ -53,12 +53,15 @@ router.get("/traders", requireAdminOrOwner, async (req, res) => {
 
 // 2. Создать нового трейдера
 router.post("/traders", requireAdminOrOwner, async (req, res) => {
-  const client = await pool.connect();
+  let client;
   let inTransaction = false;
   try {
+    if (!req.body) {
+      return res.status(400).json({ error: "Request body is required" });
+    }
+
     const { name, profit_percent } = req.body;
 
-    // Валидация
     if (!name || typeof name !== "string" || name.trim().length === 0) {
       return res.status(400).json({ error: "Name is required and must be a non-empty string" });
     }
@@ -66,18 +69,15 @@ router.post("/traders", requireAdminOrOwner, async (req, res) => {
       return res.status(400).json({ error: "profit_percent must be a number between 0 and 100" });
     }
 
-    await client.query("BEGIN");
-    inTransaction = true;
-
-    // Генерируем логин, пароль и токен
     const login = `trader_${crypto.randomBytes(4).toString("hex")}`;
     const password = crypto.randomBytes(8).toString("base64url");
     const token = `tr_${crypto.randomBytes(32).toString("base64url")}`;
-    
-    // Хэшируем пароль (вне транзакции, чтобы не держать её открытой)
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // Создаем пользователя
+    client = await pool.connect();
+    await client.query("BEGIN");
+    inTransaction = true;
+
     const userRes = await client.query(
       `INSERT INTO users (login, password_hash, token, role, is_active)
        VALUES ($1, $2, $3, 'trader', true) RETURNING id`,
@@ -85,7 +85,6 @@ router.post("/traders", requireAdminOrOwner, async (req, res) => {
     );
     const userId = userRes.rows[0].id;
 
-    // Создаем профиль трейдера
     await client.query(
       `INSERT INTO traders (user_id, profit_percent, balance, security_deposit, traffic_enabled)
        VALUES ($1, $2, 0, 0, false)`,
@@ -98,7 +97,7 @@ router.post("/traders", requireAdminOrOwner, async (req, res) => {
     res.status(201).json({
       success: true,
       login: login,
-      password: password, // Показываем пароль только один раз
+      password: password,
       token: token
     });
 
@@ -116,6 +115,10 @@ router.post("/traders", requireAdminOrOwner, async (req, res) => {
 // 3. Блокировка/разблокировка трейдера
 router.post("/traders/:id/toggle", requireAdminOrOwner, async (req, res) => {
   try {
+    if (!req.body) {
+      return res.status(400).json({ error: "Request body is required" });
+    }
+
     const traderId = parseInt(req.params.id);
     const { is_active } = req.body;
     
@@ -128,7 +131,6 @@ router.post("/traders/:id/toggle", requireAdminOrOwner, async (req, res) => {
       [is_active, traderId]
     );
 
-    // Если блокируем — выключаем трафик
     if (!is_active) {
       await pool.query(`UPDATE traders SET traffic_enabled = false WHERE id = $1`, [traderId]);
     }
