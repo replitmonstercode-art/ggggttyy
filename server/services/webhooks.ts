@@ -1,7 +1,7 @@
 import { pool } from "../db";
 import crypto from "crypto";
 
-const RETRY_DELAYS = [5_000, 30_000, 120_000, 600_000];
+const RETRY_DELAYS = [5_000, 30_000, 120_000, 600_000]; // 5с, 30с, 2м, 10м
 
 export async function sendWebhook(
   orderId: string,
@@ -9,6 +9,7 @@ export async function sendWebhook(
   payload: any,
   attempt: number = 1
 ): Promise<{ success: boolean; error?: string }> {
+  // Если попыток больше 5 — не отправляем
   if (attempt > 5) {
     return { success: false, error: "Max attempts reached" };
   }
@@ -17,6 +18,7 @@ export async function sendWebhook(
     const merchantUrl = process.env.MERCHANT_WEBHOOK_URL || "https://webhook.site/test";
     const merchantSecret = process.env.MERCHANT_WEBHOOK_SECRET || "secret_key";
 
+    // Создаем HMAC-подпись для безопасности
     const signature = crypto
       .createHmac("sha256", merchantSecret)
       .update(JSON.stringify(payload))
@@ -65,6 +67,8 @@ export async function sendWebhook(
     return { success: true };
 
   } catch (error: any) {
+    console.error(`Ошибка вебхука ${event} для ${orderId} (попытка ${attempt}):`, error.message);
+
     // Вычисляем время следующей попытки
     let nextRetryAt: Date | null = null;
     if (attempt < 5) {
