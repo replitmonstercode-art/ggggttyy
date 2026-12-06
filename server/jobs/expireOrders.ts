@@ -1,5 +1,4 @@
 import { pool } from "../db";
-import { releaseFunds } from "../services/balance";
 
 export async function expireOrdersJob() {
   const client = await pool.connect();
@@ -21,8 +20,15 @@ export async function expireOrdersJob() {
           [order.id]
         );
 
-        // Возвращаем замороженные деньги трейдеру
-        await releaseFunds(order.trader_id, parseFloat(order.reserved_amount));
+        // Возвращаем замороженные деньги трейдеру напрямую
+        if (order.trader_id && order.reserved_amount) {
+          await client.query(
+            `UPDATE traders 
+             SET balance = balance + $1, reserved_balance = reserved_balance - $1 
+             WHERE id = $2`,
+            [parseFloat(order.reserved_amount), order.trader_id]
+          );
+        }
         
         await client.query("COMMIT");
         console.log(`Заявка ${order.order_id} отменена (истекло время). Деньги возвращены.`);
@@ -39,6 +45,5 @@ export async function expireOrdersJob() {
 }
 
 export function startExpireOrdersJob() {
-  // Запускаем каждую минуту
   setInterval(expireOrdersJob, 60_000);
 }
